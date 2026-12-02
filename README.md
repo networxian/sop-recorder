@@ -1,7 +1,7 @@
 # SOP Recorder
 
 A Windows desktop tool that records what you do and turns it into a step-by-step SOP.
-It works like IT Glue's "SOP Generator for Desktop", but saves to a local folder instead of IT Glue.
+
 
 ## Run it
 
