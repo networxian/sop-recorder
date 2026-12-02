@@ -1,0 +1,752 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SOP Editor</title>
+<style>
+:root {
+  --bg: #f4f5f7; --panel: #ffffff; --line: #e1e4e9; --text: #1d2330; --muted: #677084;
+  --accent: #2563eb; --accent-ink: #ffffff; --danger: #dc2626; --hover: #eef1f5; --sel: #e8efff; --stage: #e6e9ee;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #14171c; --panel: #1b1f26; --line: #2c323c; --text: #e6e9ef; --muted: #98a1b2;
+    --accent: #4f8cff; --hover: #242a35; --sel: #1d2b48; --stage: #0f1216; }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { font: 14px/1.4 "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--text);
+  display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
+header { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
+#title { flex: 1; min-width: 0; font: 600 18px "Segoe UI", system-ui, sans-serif; color: inherit; background: transparent;
+  border: 1px solid transparent; border-radius: 6px; padding: 4px 8px; }
+#title:hover, #title:focus { border-color: var(--line); outline: none; }
+#status { color: var(--muted); font-size: 13px; white-space: nowrap; }
+button { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+  padding: 5px 10px; cursor: pointer; white-space: nowrap; }
+button:hover:not(:disabled) { background: var(--hover); }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+button.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
+button.active { background: var(--sel); border-color: var(--accent); }
+button:disabled { opacity: .5; cursor: default; }
+.layout { display: grid; grid-template-columns: 270px 1fr; min-height: 0; }
+aside { background: var(--panel); border-right: 1px solid var(--line); overflow-y: auto; }
+#toc { list-style: none; margin: 0; padding: 6px; }
+#toc li { display: grid; grid-template-columns: 24px 68px 1fr 18px; gap: 8px; align-items: center; padding: 6px;
+  border-radius: 6px; cursor: pointer; border: 1px solid transparent; }
+#toc li:hover { background: var(--hover); }
+#toc li.cur { background: var(--sel); border-color: var(--accent); }
+#toc li.drop-before { box-shadow: inset 0 3px 0 var(--accent); }
+#toc li.drop-after { box-shadow: inset 0 -3px 0 var(--accent); }
+#toc .n { font-weight: 600; color: var(--muted); text-align: right; }
+#toc img { width: 68px; height: 42px; object-fit: cover; object-position: top left; border-radius: 3px;
+  border: 1px solid var(--line); background: var(--stage); pointer-events: none; }
+#toc .d { font-size: 12.5px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+#toc .x { visibility: hidden; border: 0; background: none; padding: 0; color: var(--muted); font-size: 17px; line-height: 1; }
+#toc li:hover .x { visibility: visible; }
+#toc .x:hover { color: var(--danger); background: none; }
+main { display: grid; grid-template-rows: auto auto 1fr auto; min-width: 0; min-height: 0; }
+.toolbar.sub { padding: 6px 12px; gap: 10px; font-size: 13px; }
+.toolbar.sub label { display: inline-flex; align-items: center; gap: 6px; }
+.toolbar.sub select { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; }
+.toolbar.sub input[type=color] { width: 32px; height: 24px; padding: 0 2px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); cursor: pointer; }
+.toolbar.sub input[type=range] { width: 110px; }
+.toolbar.sub :disabled { opacity: .45; cursor: default; }
+#mSizeVal { min-width: 3.2em; color: var(--muted); }
+.hint { color: var(--muted); font-size: 12px; margin-left: auto; }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 12px; background: var(--panel);
+  border-bottom: 1px solid var(--line); }
+.sep { width: 1px; height: 22px; background: var(--line); margin: 0 4px; }
+.swatch { width: 22px; height: 22px; border-radius: 50%; padding: 0; border: 2px solid var(--panel); box-shadow: 0 0 0 1px var(--line); }
+.swatch.active { box-shadow: 0 0 0 2px var(--accent); }
+.check { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; user-select: none; }
+#wrap { overflow: auto; background: var(--stage); position: relative; }
+#stage { display: block; margin: 16px auto; box-shadow: 0 1px 6px rgba(0,0,0,.25); touch-action: none; }
+#empty { display: none; color: var(--muted); padding: 60px 20px; text-align: center; }
+.descbox { padding: 10px 12px; background: var(--panel); border-top: 1px solid var(--line); }
+.descbox .lbl { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+.descbox .lbl span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#desc { width: 100%; min-height: 56px; resize: vertical; font: 15px/1.4 "Segoe UI", system-ui, sans-serif; padding: 8px;
+  border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit; }
+#desc:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+dialog { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--text); padding: 20px;
+  width: min(560px, 92vw); }
+dialog::backdrop { background: rgba(0,0,0,.4); }
+dialog h2 { margin: 0 0 14px; font-size: 18px; }
+dialog .row { display: flex; gap: 6px; }
+dialog input[type=text] { flex: 1; min-width: 0; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line);
+  border-radius: 6px; padding: 6px 8px; }
+dialog fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 14px 0; padding: 8px 12px 10px; display: grid; gap: 6px; }
+dialog legend { color: var(--muted); font-size: 12px; padding: 0 4px; }
+dialog .field-label { color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+#exportMsg { white-space: pre-wrap; font-size: 13px; color: var(--muted); min-height: 1.4em; margin: 12px 0 0; word-break: break-all; }
+#exportMsg.err { color: var(--danger); }
+dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+kbd { font: 11px "Segoe UI", system-ui, sans-serif; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <input id="title" type="text" spellcheck="false" aria-label="SOP title">
+  <span id="status"></span>
+  <button id="undoBtn" title="Undo annotation change (Ctrl+Z)">Undo</button>
+  <button id="saveBtn" title="Save (Ctrl+S)">Save</button>
+  <button id="exportBtn" class="primary">Export…</button>
+</header>
+<div class="layout">
+  <aside><ol id="toc"></ol></aside>
+  <main>
+    <div class="toolbar">
+      <button data-tool="select" title="Select and move (V)">↖ Select <kbd>V</kbd></button>
+      <button data-tool="rect" title="Draw a box (R)">▭ Box <kbd>R</kbd></button>
+      <button data-tool="arrow" title="Draw an arrow (A)">➜ Arrow <kbd>A</kbd></button>
+      <button data-tool="text" title="Add a text label (T)">T Text <kbd>T</kbd></button>
+      <button data-tool="blur" title="Blur sensitive info (B). Saved blur is permanent.">▦ Blur <kbd>B</kbd></button>
+      <button data-tool="crop" title="Crop the screenshot (C)">⌗ Crop <kbd>C</kbd></button>
+      <span class="sep"></span>
+      <span id="swatches"></span>
+      <span class="sep"></span>
+      <button id="clearCrop" hidden>Clear crop</button>
+      <span class="sep"></span>
+      <button id="zoomOut" title="Zoom out (Ctrl+wheel)">−</button>
+      <button id="zoomFit" title="Fit to window">Fit</button>
+      <button id="zoom100" title="Actual size">100%</button>
+      <button id="zoomIn" title="Zoom in (Ctrl+wheel)">+</button>
+      <span style="flex:1"></span>
+      <button id="delStep" title="Delete this step">Delete step</button>
+    </div>
+    <div class="toolbar sub">
+      <label class="check" title="Show a marker where the click happened"><input type="checkbox" id="hotspot"> Click marker</label>
+      <label>Shape
+        <select id="mShape">
+          <option value="circle">Circle</option><option value="ring">Ring</option><option value="dot">Dot</option>
+          <option value="box">Square</option><option value="cursor">Mouse pointer</option>
+        </select></label>
+      <label>Colour <input type="color" id="mColor"></label>
+      <label>Size <input type="range" id="mSize" min="0.5" max="3" step="0.1"><span id="mSizeVal">100%</span></label>
+      <button id="mAll" title="Use this shape, colour and size on every step">Apply style to all steps</button>
+      <span class="hint">Select tool: drag the marker to move it · arrow keys nudge (Shift = 10px)</span>
+    </div>
+    <div id="wrap"><canvas id="stage"></canvas><div id="empty">No steps left. Record a new SOP from the SOP Recorder window.</div></div>
+    <div class="descbox">
+      <div class="lbl"><span id="stepLabel">Step</span><span>**double asterisks** = bold</span></div>
+      <textarea id="desc" aria-label="Step description"></textarea>
+    </div>
+  </main>
+</div>
+
+<dialog id="exportDlg">
+  <h2>Export SOP</h2>
+  <div class="field-label">Save to folder</div>
+  <div class="row"><input id="folder" type="text" spellcheck="false"><button type="button" id="chooseFolder">Choose…</button></div>
+  <fieldset>
+    <legend>Formats</legend>
+    <label class="check"><input type="checkbox" name="fmt" value="pdf"> PDF</label>
+    <label class="check"><input type="checkbox" name="fmt" value="html"> HTML (single file, images embedded)</label>
+    <label class="check"><input type="checkbox" name="fmt" value="md"> Markdown + images folder</label>
+  </fieldset>
+  <label class="check"><input type="checkbox" id="openAfter"> Open the folder when done</label>
+  <p id="exportMsg"></p>
+  <div class="actions"><button type="button" id="closeExport">Close</button><button type="button" id="doExport" class="primary">Export</button></div>
+</dialog>
+
+<script>
+'use strict';
+const P = new URLSearchParams(location.search);
+const SID = P.get('s'), TOKEN = P.get('t');
+const $ = s => document.querySelector(s);
+const COLORS = ['#e11d48', '#f59e0b', '#16a34a', '#2563eb', '#111827', '#ffffff'];
+const HOT = '#e11d48';
+const MARKER = { shape: 'circle', color: HOT, size: 1 };
+
+let doc = null, cur = 0, tool = 'select', color = COLORS[0], zoom = 'fit';
+let sel = -1, selMarker = false, drag = null, spaceDown = false, dirty = false, editGen = 0, saving = null, raf = 0, curImg = null, dragFrom = -1;
+const imgCache = new Map(), ver = {}, hist = new Map();
+const canvas = $('#stage'), ctx = canvas.getContext('2d'), wrap = $('#wrap');
+
+// ---------- server calls ----------
+const apiUrl = (path, extra = {}) => `/api/${path}?` + new URLSearchParams({ s: SID, t: TOKEN, ...extra });
+async function call(path, { body, extra } = {}) {
+  const opts = {};
+  if (body !== undefined) {
+    const blob = body instanceof Blob;
+    opts.method = 'POST';
+    opts.body = blob ? body : JSON.stringify(body);
+    opts.headers = { 'Content-Type': blob ? 'application/octet-stream' : 'application/json' };
+  }
+  const r = await fetch(apiUrl(path, extra), opts);
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || r.statusText);
+  return data;
+}
+
+// ---------- helpers ----------
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const r1 = v => Math.round(v * 10) / 10;
+const norm = a => ({ x: Math.min(a.x, a.x + a.w), y: Math.min(a.y, a.y + a.h), w: Math.abs(a.w), h: Math.abs(a.h) });
+// Drawing unit = the monitor's display scale at capture time, so shapes match the UI size.
+const unit = s => (s && s.scale) || 1;
+const mk = s => ({ ...MARKER, ...(s.marker || {}) });
+const inBox = (p, b, pad) => p.x >= b.x - pad && p.x <= b.x + b.w + pad && p.y >= b.y - pad && p.y <= b.y + b.h + pad;
+const onMarker = (s, p) => !!(s.showHotspot && s.hotspot && inBox(p, markerBox(s, unit(s)), 8 * unit(s)));
+function hexA(hex, a) { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; }
+function contrast(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) > 160 ? '#111827' : '#ffffff';
+}
+const plain = s => (s || '').replace(/\*\*(.+?)\*\*/g, '$1');
+const step = () => doc && doc.steps[cur];
+function clampRect(r, img) {
+  const x = clamp(r.x, 0, img.naturalWidth), y = clamp(r.y, 0, img.naturalHeight);
+  return { x, y, w: clamp(r.x + r.w, 0, img.naturalWidth) - x, h: clamp(r.y + r.h, 0, img.naturalHeight) - y };
+}
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function imgUrl(s) { return apiUrl('img', { f: s.image, v: ver[s.image] || 0 }); }
+function loadImg(s) {
+  const key = imgUrl(s);
+  if (!imgCache.has(key)) imgCache.set(key, new Promise((res, rej) => {
+    const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('Image failed to load')); i.src = key;
+  }));
+  return imgCache.get(key);
+}
+function setStatus(t) { $('#status').textContent = t; }
+function markDirty() { dirty = true; editGen++; setStatus('Unsaved changes'); }
+function redraw() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; draw(); }); }
+
+// ---------- drawing ----------
+function pixelate(c, img, r) {
+  r = clampRect(norm(r), img);
+  if (r.w < 2 || r.h < 2) return;
+  const block = clamp(Math.round(Math.min(r.w, r.h) / 2), 12, 40);
+  const sw = Math.max(1, Math.ceil(r.w / block)), sh = Math.max(1, Math.ceil(r.h / block));
+  const t = document.createElement('canvas'); t.width = sw; t.height = sh;
+  t.getContext('2d').drawImage(img, r.x, r.y, r.w, r.h, 0, 0, sw, sh);
+  c.save(); c.imageSmoothingEnabled = false; c.drawImage(t, 0, 0, sw, sh, r.x, r.y, r.w, r.h); c.restore();
+}
+function drawArrow(c, a, u) {
+  const ang = Math.atan2(a.y2 - a.y1, a.x2 - a.x1), head = 24 * u;
+  c.lineWidth = 5 * u;
+  c.beginPath(); c.moveTo(a.x1, a.y1);
+  c.lineTo(a.x2 - Math.cos(ang) * head * 0.6, a.y2 - Math.sin(ang) * head * 0.6); c.stroke();
+  c.beginPath(); c.moveTo(a.x2, a.y2);
+  c.lineTo(a.x2 - head * Math.cos(ang - 0.45), a.y2 - head * Math.sin(ang - 0.45));
+  c.lineTo(a.x2 - head * Math.cos(ang + 0.45), a.y2 - head * Math.sin(ang + 0.45));
+  c.closePath(); c.fill();
+}
+const textSize = (a, u) => Math.round((a.size || 26) * u);
+const textFont = (a, u) => `600 ${textSize(a, u)}px "Segoe UI", system-ui, sans-serif`;
+function drawText(c, a, u) {
+  const sz = textSize(a, u), lh = sz * 1.25;
+  c.font = textFont(a, u); c.textBaseline = 'top';
+  c.lineWidth = Math.max(3, sz / 5); c.strokeStyle = (a.color || COLORS[0]) === '#ffffff' ? '#111827' : '#ffffff';
+  String(a.text).split('\n').forEach((ln, i) => { c.strokeText(ln, a.x, a.y + i * lh); c.fillText(ln, a.x, a.y + i * lh); });
+}
+const CURSOR = [[0, 0], [0, 17], [4, 13], [7, 20], [10, 19], [7, 12], [12, 12]];
+function markerBox(s, u) {
+  const m = mk(s), h = s.hotspot, k = u * m.size;
+  if (m.shape === 'cursor') return { x: h.x, y: h.y, w: 12 * 1.6 * k, h: 20 * 1.6 * k };
+  const r = (m.shape === 'dot' ? 9 : m.shape === 'box' ? 22 : 20) * k;
+  return { x: h.x - r, y: h.y - r, w: 2 * r, h: 2 * r };
+}
+function drawMarker(c, s, u) {
+  const m = mk(s), h = s.hotspot, k = u * m.size;
+  c.save(); c.lineJoin = 'round';
+  if (m.shape === 'cursor') {  // tip sits exactly on the click point
+    const q = 1.6 * k;
+    c.beginPath(); CURSOR.forEach(([px, py], i) => c[i ? 'lineTo' : 'moveTo'](h.x + px * q, h.y + py * q)); c.closePath();
+    c.lineWidth = 2.4 * k; c.strokeStyle = contrast(m.color); c.stroke();
+    c.fillStyle = m.color; c.fill();
+  } else if (m.shape === 'box') {
+    const r = 22 * k;
+    c.beginPath(); c.roundRect(h.x - r, h.y - r, 2 * r, 2 * r, 6 * k);
+    c.fillStyle = hexA(m.color, 0.15); c.fill(); c.lineWidth = 3 * k; c.strokeStyle = m.color; c.stroke();
+  } else if (m.shape === 'dot') {
+    c.beginPath(); c.arc(h.x, h.y, 9 * k, 0, Math.PI * 2);
+    c.fillStyle = m.color; c.fill(); c.lineWidth = 2.5 * k; c.strokeStyle = contrast(m.color); c.stroke();
+  } else {  // circle (filled ring + centre dot) or plain ring
+    c.beginPath(); c.arc(h.x, h.y, 20 * k, 0, Math.PI * 2);
+    if (m.shape === 'circle') { c.fillStyle = hexA(m.color, 0.22); c.fill(); }
+    c.lineWidth = (m.shape === 'ring' ? 4 : 3) * k; c.strokeStyle = m.color; c.stroke();
+    if (m.shape === 'circle') { c.beginPath(); c.arc(h.x, h.y, 4 * k, 0, Math.PI * 2); c.fillStyle = m.color; c.fill(); }
+  }
+  c.restore();
+}
+function renderStep(c, s, img, editing = false) {
+  const u = unit(s);
+  c.drawImage(img, 0, 0);
+  for (const a of s.annotations) if (a.type === 'blur') pixelate(c, img, a);
+  for (const a of s.annotations) {
+    c.save(); c.lineJoin = 'round'; c.lineCap = 'round'; c.strokeStyle = c.fillStyle = a.color || COLORS[0];
+    if (a.type === 'rect') { const r = norm(a); c.lineWidth = 4 * u; c.strokeRect(r.x, r.y, r.w, r.h); }
+    else if (a.type === 'arrow') drawArrow(c, a, u);
+    else if (a.type === 'text') drawText(c, a, u);
+    else if (a.type === 'blur' && editing) {
+      const r = norm(a); c.setLineDash([6 * u, 4 * u]); c.lineWidth = 1.5 * u; c.strokeStyle = 'rgba(128,128,128,.9)'; c.strokeRect(r.x, r.y, r.w, r.h);
+    }
+    c.restore();
+  }
+  if (s.showHotspot && s.hotspot) drawMarker(c, s, u);
+}
+function bbox(a, u) {
+  if (a.type === 'arrow') return { x: Math.min(a.x1, a.x2), y: Math.min(a.y1, a.y2), w: Math.abs(a.x2 - a.x1), h: Math.abs(a.y2 - a.y1) };
+  if (a.type === 'text') {
+    ctx.save(); ctx.font = textFont(a, u);
+    const lines = String(a.text).split('\n'), w = Math.max(...lines.map(l => ctx.measureText(l).width));
+    ctx.restore();
+    return { x: a.x, y: a.y, w, h: textSize(a, u) * 1.25 * lines.length };
+  }
+  return norm(a);
+}
+async function draw() {
+  const s = step();
+  $('#empty').style.display = s ? 'none' : 'block';
+  canvas.style.display = s ? 'block' : 'none';
+  if (!s) return;
+  let img;
+  try { img = await loadImg(s); } catch (e) { setStatus(e.message); return; }
+  if (step() !== s) return;
+  curImg = img;
+  if (canvas.width !== img.naturalWidth || canvas.height !== img.naturalHeight) {
+    canvas.width = img.naturalWidth; canvas.height = img.naturalHeight; applyZoom();
+  }
+  const u = unit(s);
+  renderStep(ctx, s, img, true);
+  if (s.crop) {
+    const r = clampRect(s.crop, img);
+    ctx.save(); ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.beginPath();
+    ctx.rect(0, 0, canvas.width, canvas.height); ctx.rect(r.x, r.y, r.w, r.h); ctx.fill('evenodd');
+    ctx.setLineDash([8 * u, 6 * u]); ctx.lineWidth = 2 * u; ctx.strokeStyle = '#fff'; ctx.strokeRect(r.x, r.y, r.w, r.h); ctx.restore();
+  }
+  if (drag && drag.mode === 'draw') {
+    const d = drag;
+    ctx.save(); ctx.strokeStyle = ctx.fillStyle = color; ctx.lineCap = 'round';
+    if (tool === 'arrow') drawArrow(ctx, { x1: d.start.x, y1: d.start.y, x2: d.end.x, y2: d.end.y }, u);
+    else {
+      const r = norm({ x: d.start.x, y: d.start.y, w: d.end.x - d.start.x, h: d.end.y - d.start.y });
+      if (tool !== 'rect') { ctx.setLineDash([8 * u, 6 * u]); ctx.strokeStyle = tool === 'crop' ? '#fff' : 'rgba(128,128,128,.95)'; }
+      ctx.lineWidth = (tool === 'rect' ? 4 : 2) * u; ctx.strokeRect(r.x, r.y, r.w, r.h);
+    }
+    ctx.restore();
+  }
+  const a = s.annotations[sel];
+  const showMarkerSel = selMarker && s.showHotspot && s.hotspot;
+  if (a || showMarkerSel) {
+    const b = a ? bbox(a, u) : markerBox(s, u), pad = 6 * u;
+    ctx.save(); ctx.setLineDash([6 * u, 4 * u]); ctx.lineWidth = 2 * u; ctx.strokeStyle = '#2563eb';
+    ctx.strokeRect(b.x - pad, b.y - pad, b.w + pad * 2, b.h + pad * 2); ctx.restore();
+  }
+}
+
+// ---------- zoom ----------
+function scaleNow() {
+  if (zoom !== 'fit') return zoom;
+  return Math.min((wrap.clientWidth - 32) / canvas.width, (wrap.clientHeight - 32) / canvas.height, 1);
+}
+function applyZoom() {
+  const s = scaleNow();
+  canvas.style.width = canvas.width * s + 'px';
+  canvas.style.height = canvas.height * s + 'px';
+}
+function setZoom(z) { zoom = z === 'fit' ? 'fit' : clamp(z, 0.1, 4); applyZoom(); }
+$('#zoomIn').onclick = () => setZoom(scaleNow() * 1.25);
+$('#zoomOut').onclick = () => setZoom(scaleNow() / 1.25);
+$('#zoomFit').onclick = () => setZoom('fit');
+$('#zoom100').onclick = () => setZoom(1);
+wrap.addEventListener('wheel', e => {
+  if (!e.ctrlKey) return;
+  e.preventDefault(); setZoom(scaleNow() * (e.deltaY < 0 ? 1.15 : 1 / 1.15));
+}, { passive: false });
+addEventListener('resize', () => { if (zoom === 'fit') applyZoom(); });
+
+// ---------- undo ----------
+function snapshot(s) {
+  const st = hist.get(s.id) || [];
+  st.push(JSON.stringify({ a: s.annotations, h: s.hotspot, sh: s.showHotspot, c: s.crop, m: s.marker || null }));
+  if (st.length > 100) st.shift();
+  hist.set(s.id, st);
+}
+function undo() {
+  const s = step(), st = s && hist.get(s.id);
+  if (!st || !st.length) return;
+  const o = JSON.parse(st.pop());
+  Object.assign(s, { annotations: o.a, hotspot: o.h, showHotspot: o.sh, crop: o.c, marker: o.m });
+  sel = -1; selMarker = false; markDirty(); syncControls(); redraw();
+}
+
+// ---------- canvas interaction ----------
+function toImg(e) {
+  const r = canvas.getBoundingClientRect();
+  return { x: (e.clientX - r.left) * canvas.width / r.width, y: (e.clientY - r.top) * canvas.height / r.height };
+}
+function distToSeg(p, a) {
+  const dx = a.x2 - a.x1, dy = a.y2 - a.y1, len = dx * dx + dy * dy;
+  const t = len ? clamp(((p.x - a.x1) * dx + (p.y - a.y1) * dy) / len, 0, 1) : 0;
+  return Math.hypot(p.x - (a.x1 + t * dx), p.y - (a.y1 + t * dy));
+}
+function hitTest(s, p, u) {
+  for (let i = s.annotations.length - 1; i >= 0; i--) {
+    const a = s.annotations[i], pad = 8 * u;
+    if (a.type === 'arrow') { if (distToSeg(p, a) < 12 * u) return i; continue; }
+    const b = bbox(a, u);
+    if (p.x >= b.x - pad && p.x <= b.x + b.w + pad && p.y >= b.y - pad && p.y <= b.y + b.h + pad) return i;
+  }
+  return -1;
+}
+function moveAnn(a, dx, dy) {
+  if (a.type === 'arrow') { a.x1 += dx; a.x2 += dx; a.y1 += dy; a.y2 += dy; } else { a.x += dx; a.y += dy; }
+}
+canvas.addEventListener('pointerdown', e => {
+  const s = step();
+  if (!s || !curImg) return;
+  canvas.setPointerCapture(e.pointerId);
+  if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+  if (spaceDown || e.button === 1) {
+    drag = { mode: 'pan', sx: e.clientX, sy: e.clientY, sl: wrap.scrollLeft, st: wrap.scrollTop };
+    return;
+  }
+  if (e.button !== 0) return;
+  const p = toImg(e), u = unit(s);
+  if (tool === 'select') {
+    if (onMarker(s, p)) {
+      sel = -1; selMarker = true;
+      drag = { mode: 'hotspot', ox: p.x - s.hotspot.x, oy: p.y - s.hotspot.y, snapped: false };
+      redraw();
+      return;
+    }
+    selMarker = false;
+    sel = hitTest(s, p, u);
+    if (sel >= 0) drag = { mode: 'move', last: p, snapped: false };
+    redraw();
+    return;
+  }
+  if (tool === 'text') { addText(s, p); return; }
+  drag = { mode: 'draw', start: p, end: p };
+});
+canvas.addEventListener('pointermove', e => {
+  if (!drag) {
+    if (tool === 'select' && curImg && step()) {
+      const s = step(), p = toImg(e);
+      canvas.style.cursor = onMarker(s, p) || hitTest(s, p, unit(s)) >= 0 ? 'move' : 'default';
+    }
+    return;
+  }
+  if (drag.mode === 'pan') {
+    wrap.scrollLeft = drag.sl - (e.clientX - drag.sx); wrap.scrollTop = drag.st - (e.clientY - drag.sy);
+    return;
+  }
+  const s = step(), p = toImg(e);
+  if ((drag.mode === 'hotspot' || drag.mode === 'move') && !drag.snapped) { snapshot(s); drag.snapped = true; }
+  if (drag.mode === 'hotspot') {
+    s.hotspot = { x: r1(clamp(p.x - drag.ox, 0, canvas.width)), y: r1(clamp(p.y - drag.oy, 0, canvas.height)) };
+    markDirty();
+  } else if (drag.mode === 'move') {
+    moveAnn(s.annotations[sel], p.x - drag.last.x, p.y - drag.last.y); drag.last = p; markDirty();
+  } else if (drag.mode === 'draw') {
+    drag.end = p;
+  }
+  redraw();
+});
+function endDrag() {
+  if (!drag) return;
+  const d = drag; drag = null;
+  if (d.mode === 'draw') finishDraw(d);
+  redraw();
+}
+canvas.addEventListener('pointerup', endDrag);
+canvas.addEventListener('pointercancel', () => { drag = null; redraw(); });
+canvas.addEventListener('dblclick', e => {
+  const s = step();
+  if (tool !== 'select' || !s || !curImg) return;
+  const i = hitTest(s, toImg(e), unit(s)), a = s.annotations[i];
+  if (!a || a.type !== 'text') return;
+  const t = prompt('Edit label text:', a.text);
+  if (t == null) return;
+  snapshot(s);
+  if (t.trim()) a.text = t; else { s.annotations.splice(i, 1); sel = -1; }
+  markDirty(); redraw();
+});
+function finishDraw(d) {
+  const s = step(), u = unit(s);
+  const w = d.end.x - d.start.x, h = d.end.y - d.start.y;
+  if (tool === 'arrow') {
+    if (Math.hypot(w, h) < 12 * u) return;
+    snapshot(s);
+    s.annotations.push({ type: 'arrow', x1: r1(d.start.x), y1: r1(d.start.y), x2: r1(d.end.x), y2: r1(d.end.y), color });
+  } else {
+    if (Math.abs(w) < 6 * u || Math.abs(h) < 6 * u) return;
+    const r = clampRect(norm({ x: d.start.x, y: d.start.y, w, h }), curImg);
+    const rr = { x: r1(r.x), y: r1(r.y), w: r1(r.w), h: r1(r.h) };
+    snapshot(s);
+    if (tool === 'crop') s.crop = rr;
+    else if (tool === 'rect') s.annotations.push({ type: 'rect', ...rr, color });
+    else if (tool === 'blur') s.annotations.push({ type: 'blur', ...rr });
+  }
+  if (tool !== 'crop') sel = s.annotations.length - 1;
+  markDirty(); syncControls();
+}
+function addText(s, p) {
+  const t = prompt('Label text:');
+  if (!t || !t.trim()) return;
+  snapshot(s);
+  s.annotations.push({ type: 'text', x: r1(p.x), y: r1(p.y), text: t, color, size: 26 });
+  sel = s.annotations.length - 1;
+  markDirty(); redraw();
+}
+function deleteSelected() {
+  const s = step();
+  if (!s) return;
+  if (selMarker) { snapshot(s); s.showHotspot = false; selMarker = false; markDirty(); syncMarker(); redraw(); return; }
+  if (sel < 0) return;
+  snapshot(s); s.annotations.splice(sel, 1); sel = -1; markDirty(); redraw();
+}
+function nudge(dx, dy) {
+  const s = step();
+  if (!s) return;
+  snapshot(s);
+  if (selMarker && s.hotspot) {
+    s.hotspot = { x: clamp(s.hotspot.x + dx, 0, canvas.width), y: clamp(s.hotspot.y + dy, 0, canvas.height) };
+  } else if (s.annotations[sel]) moveAnn(s.annotations[sel], dx, dy);
+  markDirty(); redraw();
+}
+
+// ---------- toolbar ----------
+function setTool(t) {
+  tool = t;
+  document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('active', b.dataset.tool === t));
+  canvas.style.cursor = t === 'select' ? 'default' : t === 'text' ? 'text' : 'crosshair';
+  if (t !== 'select') { sel = -1; selMarker = false; redraw(); }
+}
+document.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => setTool(b.dataset.tool));
+COLORS.forEach(c => {
+  const b = el('button', 'swatch'); b.style.background = c; b.title = c; b.dataset.color = c;
+  b.onclick = () => {
+    color = c;
+    document.querySelectorAll('.swatch').forEach(x => x.classList.toggle('active', x.dataset.color === c));
+    const s = step(), a = s && s.annotations[sel];
+    if (selMarker && s) setMarker({ color: c });
+    else if (a && a.type !== 'blur') { snapshot(s); a.color = c; markDirty(); redraw(); }
+  };
+  $('#swatches').append(b);
+});
+$('#swatches').firstChild.classList.add('active');
+
+// ---------- click marker ----------
+const mShape = $('#mShape'), mColor = $('#mColor'), mSize = $('#mSize');
+function syncMarker() {
+  const s = step(), on = !!(s && s.showHotspot && s.hotspot), m = s ? mk(s) : MARKER;
+  $('#hotspot').checked = on;
+  for (const c of [mShape, mColor, mSize, $('#mAll')]) c.disabled = !on;
+  mShape.value = m.shape; mColor.value = m.color; mSize.value = m.size;
+  $('#mSizeVal').textContent = Math.round(m.size * 100) + '%';
+}
+function setMarker(patch, snap = true) {
+  const s = step(); if (!s) return;
+  if (snap) snapshot(s);
+  s.marker = { ...mk(s), ...patch };
+  markDirty(); syncMarker(); redraw();
+}
+$('#hotspot').onchange = e => {
+  const s = step(); if (!s) return;
+  snapshot(s);
+  s.showHotspot = e.target.checked;
+  if (s.showHotspot && !s.hotspot) s.hotspot = { x: r1(canvas.width / 2), y: r1(canvas.height / 2) };
+  if (!s.showHotspot) selMarker = false;
+  markDirty(); syncMarker(); redraw();
+};
+mShape.onchange = () => setMarker({ shape: mShape.value });
+// Colour picker and size slider fire many input events per drag: one undo step per drag.
+for (const [input, key, parse] of [[mColor, 'color', String], [mSize, 'size', Number]]) {
+  input.addEventListener('input', () => { setMarker({ [key]: parse(input.value) }, !input.dataset.snap); input.dataset.snap = '1'; });
+  input.addEventListener('change', () => { delete input.dataset.snap; });
+}
+$('#mAll').onclick = () => {
+  const s = step(); if (!s) return;
+  const m = mk(s);
+  for (const t of doc.steps) if (t !== s) { snapshot(t); t.marker = { ...m }; }
+  markDirty(); redraw();
+  setStatus(`Marker style applied to all ${doc.steps.length} steps (unsaved)`);
+};
+$('#clearCrop').onclick = () => { const s = step(); if (!s) return; snapshot(s); s.crop = null; markDirty(); syncControls(); redraw(); };
+$('#delStep').onclick = () => deleteStep(cur);
+$('#undoBtn').onclick = undo;
+$('#saveBtn').onclick = () => save().catch(err => setStatus('Save failed: ' + err.message));
+$('#title').oninput = e => { doc.title = e.target.value; document.title = (doc.title || 'SOP') + ' – SOP Editor'; markDirty(); };
+$('#desc').oninput = e => {
+  const s = step(); if (!s) return;
+  s.description = e.target.value; markDirty();
+  const li = $('#toc').children[cur]; if (li) li.querySelector('.d').textContent = plain(s.description) || '(no description)';
+};
+
+// ---------- steps list ----------
+function syncControls() {
+  const s = step();
+  $('#desc').disabled = !s; $('#delStep').disabled = !s;
+  $('#desc').value = s ? s.description : '';
+  $('#stepLabel').textContent = s ? `Step ${cur + 1} of ${doc.steps.length}` + (s.window ? ` · ${s.window}` : '') : '';
+  $('#clearCrop').hidden = !(s && s.crop);
+  syncMarker();
+}
+function renderToc() {
+  const ol = $('#toc');
+  ol.replaceChildren();
+  doc.steps.forEach((s, i) => {
+    const li = el('li'); li.draggable = true; if (i === cur) li.classList.add('cur');
+    const img = el('img'); img.loading = 'lazy'; img.alt = ''; img.src = imgUrl(s);
+    const x = el('button', 'x', '×'); x.title = 'Delete step';
+    x.onclick = ev => { ev.stopPropagation(); deleteStep(i); };
+    li.append(el('span', 'n', String(i + 1)), img, el('span', 'd', plain(s.description) || '(no description)'), x);
+    li.onclick = () => select(i);
+    li.ondragstart = ev => { dragFrom = i; ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', String(i)); };
+    li.ondragover = ev => {
+      ev.preventDefault();
+      const r = li.getBoundingClientRect(), after = ev.clientY > r.top + r.height / 2;
+      li.classList.toggle('drop-after', after); li.classList.toggle('drop-before', !after);
+    };
+    li.ondragleave = () => li.classList.remove('drop-before', 'drop-after');
+    li.ondrop = ev => {
+      ev.preventDefault();
+      const after = li.classList.contains('drop-after');
+      li.classList.remove('drop-before', 'drop-after');
+      if (dragFrom >= 0) moveStep(dragFrom, i + (after ? 1 : 0));
+      dragFrom = -1;
+    };
+    li.ondragend = () => { dragFrom = -1; };
+    ol.append(li);
+  });
+}
+function select(i) {
+  if (!doc.steps.length) { cur = 0; syncControls(); redraw(); return; }
+  cur = clamp(i, 0, doc.steps.length - 1); sel = -1; selMarker = false;
+  [...$('#toc').children].forEach((li, j) => li.classList.toggle('cur', j === cur));
+  const li = $('#toc').children[cur]; if (li) li.scrollIntoView({ block: 'nearest' });
+  syncControls(); redraw();
+}
+function moveStep(from, to) {
+  if (to > from) to--;
+  if (to === from) return;
+  const keep = step();
+  const [s] = doc.steps.splice(from, 1);
+  doc.steps.splice(to, 0, s);
+  cur = doc.steps.indexOf(keep);
+  markDirty(); renderToc(); syncControls();
+}
+function deleteStep(i) {
+  if (!doc.steps[i]) return;
+  if (!confirm(`Delete step ${i + 1}? Its screenshot is removed when you save.`)) return;
+  doc.steps.splice(i, 1);
+  if (cur >= doc.steps.length) cur = doc.steps.length - 1;
+  else if (i < cur) cur--;
+  markDirty(); renderToc(); select(cur);
+}
+
+// ---------- keyboard ----------
+// Form controls keep their own keys (arrows move sliders, etc.); checkboxes don't need them.
+const isTyping = t => t && (t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || (t.tagName === 'INPUT' && t.type !== 'checkbox'));
+const NUDGE = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+document.addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if ((e.ctrlKey || e.metaKey) && k === 's') { e.preventDefault(); $('#saveBtn').click(); return; }
+  if (isTyping(document.activeElement) || $('#exportDlg').open) return;
+  if (e.ctrlKey && k === 'z') { e.preventDefault(); undo(); return; }
+  if (e.ctrlKey || e.altKey || e.metaKey) return;
+  if (e.key === ' ') { e.preventDefault(); spaceDown = true; canvas.style.cursor = 'grab'; return; }
+  const tools = { v: 'select', r: 'rect', a: 'arrow', t: 'text', b: 'blur', c: 'crop' };
+  if (tools[k]) setTool(tools[k]);
+  else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteSelected(); }
+  else if (NUDGE[e.key] && (selMarker || sel >= 0)) {
+    e.preventDefault();
+    const [dx, dy] = NUDGE[e.key], d = e.shiftKey ? 10 : 1;
+    nudge(dx * d, dy * d);
+  }
+  else if (e.key === 'ArrowDown' || e.key === 'PageDown') { e.preventDefault(); select(cur + 1); }
+  else if (e.key === 'ArrowUp' || e.key === 'PageUp') { e.preventDefault(); select(cur - 1); }
+  else if (e.key === 'Escape') { sel = -1; selMarker = false; redraw(); }
+});
+document.addEventListener('keyup', e => { if (e.key === ' ') { spaceDown = false; setTool(tool); } });
+addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+// ---------- save / export ----------
+function toBlob(c) { return new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('Render failed')), 'image/png')); }
+function save() {
+  if (saving) return saving;
+  saving = (async () => {
+    setStatus('Saving…');
+    const gen = editGen;
+    // Blur is burned into the stored screenshot so the original pixels are gone.
+    for (const s of doc.steps) {
+      if (!s.annotations.some(a => a.type === 'blur')) continue;
+      const img = await loadImg(s);
+      const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+      const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+      for (const a of s.annotations) if (a.type === 'blur') pixelate(g, img, a);
+      await call('img', { body: await toBlob(c), extra: { f: s.image } });
+      s.annotations = s.annotations.filter(a => a.type !== 'blur');
+      ver[s.image] = (ver[s.image] || 0) + 1;
+      if (s === step()) sel = -1;
+    }
+    await call('session', { body: { title: doc.title, steps: doc.steps } });
+    if (editGen === gen) { dirty = false; setStatus('Saved'); } else setStatus('Unsaved changes');
+    renderToc(); redraw();
+  })().finally(() => { saving = null; });
+  return saving;
+}
+async function renderFinal(s) {
+  const img = await loadImg(s);
+  const full = document.createElement('canvas'); full.width = img.naturalWidth; full.height = img.naturalHeight;
+  renderStep(full.getContext('2d'), s, img, false);
+  if (!s.crop) return toBlob(full);
+  const r = clampRect(s.crop, img), out = document.createElement('canvas');
+  out.width = Math.max(1, Math.round(r.w)); out.height = Math.max(1, Math.round(r.h));
+  out.getContext('2d').drawImage(full, r.x, r.y, r.w, r.h, 0, 0, out.width, out.height);
+  return toBlob(out);
+}
+function exportMsg(t, err = false) { const m = $('#exportMsg'); m.textContent = t; m.classList.toggle('err', err); }
+$('#exportBtn').onclick = () => { exportMsg(''); $('#exportDlg').showModal(); };
+$('#closeExport').onclick = () => $('#exportDlg').close();
+$('#chooseFolder').onclick = async () => {
+  const b = $('#chooseFolder'); b.disabled = true;
+  try { const r = await call('choose-folder', { body: { initial: $('#folder').value } }); if (r.path) $('#folder').value = r.path; }
+  catch (err) { exportMsg(err.message, true); }
+  finally { b.disabled = false; }
+};
+$('#doExport').onclick = async () => {
+  const formats = [...document.querySelectorAll('input[name=fmt]:checked')].map(i => i.value);
+  const folder = $('#folder').value.trim();
+  if (!doc.steps.length) return exportMsg('There are no steps to export.', true);
+  if (!folder) return exportMsg('Choose a folder first.', true);
+  if (!formats.length) return exportMsg('Pick at least one format.', true);
+  const b = $('#doExport'); b.disabled = true;
+  try {
+    exportMsg('Saving…'); await save();
+    await call('export/start', { body: {} });
+    for (let i = 0; i < doc.steps.length; i++) {
+      exportMsg(`Rendering step ${i + 1} of ${doc.steps.length}…`);
+      await call('export/img', { body: await renderFinal(doc.steps[i]), extra: { i } });
+    }
+    exportMsg(formats.includes('pdf') ? 'Writing files (PDF takes a few seconds)…' : 'Writing files…');
+    const r = await call('export/finish', { body: { folder, formats, open: $('#openAfter').checked } });
+    exportMsg('Saved:\n' + r.files.join('\n'));
+  } catch (err) { exportMsg('Export failed: ' + err.message, true); }
+  finally { b.disabled = false; }
+};
+
+// ---------- start ----------
+(async function init() {
+  if (!SID || !TOKEN) { document.body.textContent = 'Open the editor from the SOP Recorder app.'; return; }
+  try {
+    doc = await call('session');
+  } catch (err) { document.body.textContent = 'Could not load this SOP: ' + err.message; return; }
+  for (const s of doc.steps) s.annotations = s.annotations || [];
+  $('#title').value = doc.title;
+  document.title = (doc.title || 'SOP') + ' – SOP Editor';
+  setTool('select'); renderToc(); select(0); setStatus('Saved');
+  try {
+    const cfg = await call('config');
+    $('#folder').value = cfg.folder || '';
+    document.querySelectorAll('input[name=fmt]').forEach(i => { i.checked = cfg.formats.includes(i.value); });
+    $('#openAfter').checked = !!cfg.open;
+  } catch { /* defaults are fine */ }
+})();
+</script>
+</body>
+</html>
